@@ -44,6 +44,7 @@ COPY --from=builder /workspace/templates /usr/share/sftpgo/templates
 COPY --from=builder /workspace/static /usr/share/sftpgo/static
 COPY --from=builder /workspace/openapi /usr/share/sftpgo/openapi
 COPY --from=builder /workspace/sftpgo /usr/local/bin/
+COPY --chmod=755 docker/scripts/kccolhub-sftpgo.sh /usr/local/bin/kccolhub-sftpgo
 
 # Log to the stdout so the logs will be available using docker logs
 ENV SFTPGO_LOG_FILE_PATH=""
@@ -57,4 +58,5 @@ RUN chown -R sftpgo:sftpgo /etc/sftpgo /srv/sftpgo && chown sftpgo:sftpgo /var/l
 WORKDIR /var/lib/sftpgo
 USER 1000:1000
 
+ENTRYPOINT ["/usr/local/bin/kccolhub-sftpgo"]
 CMD ["sftpgo", "serve"]
