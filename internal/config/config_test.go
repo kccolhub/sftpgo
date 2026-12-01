@@ -1092,6 +1092,20 @@ func TestWebDAVMimeCache(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestWebDAVPublicUploadFromEnv(t *testing.T) {
+	reset()
+	t.Cleanup(reset)
+	t.Setenv("SFTPGO_WEBDAVD__UPLOAD_PUBLIC_URL", "https://cdn.example.test")
+	t.Setenv("SFTPGO_WEBDAVD__UPLOAD_PUBLIC_BUCKET", "public-assets")
+	t.Setenv("SFTPGO_WEBDAVD__UPLOAD_PUBLIC_USERS", "digital-shop,other-shop")
+
+	require.NoError(t, config.LoadConfig(configDir, ""))
+	cfg := config.GetWebDAVDConfig()
+	require.Equal(t, "https://cdn.example.test", cfg.UploadPublicURL)
+	require.Equal(t, "public-assets", cfg.UploadPublicBucket)
+	require.Equal(t, []string{"digital-shop", "other-shop"}, cfg.UploadPublicUsers)
+}
+
 func TestWebDAVBindingsFromEnv(t *testing.T) {
 	reset()
 

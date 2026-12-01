@@ -35,8 +35,9 @@ import (
 // Connection details for a WebDav connection.
 type Connection struct {
 	*common.BaseConnection
-	request *http.Request
-	rc      *http.ResponseController
+	request              *http.Request
+	rc                   *http.ResponseController
+	publicUploadResponse *publicUploadResponse
 }
 
 func newConnection(conn *common.BaseConnection, w http.ResponseWriter, r *http.Request) *Connection {
@@ -174,7 +175,11 @@ func (c *Connection) OpenFile(_ context.Context, name string, flag int, _ os.Fil
 		// Download, Stat, Readdir or simply open/close
 		return c.getFile(fs, p, name)
 	}
-	return c.putFile(fs, p, name)
+	file, err := c.putFile(fs, p, name)
+	if err == nil && c.publicUploadResponse != nil {
+		c.publicUploadResponse.recordObject(c.User.GetFsConfigForPath(name), p)
+	}
+	return file, err
 }
 
 func (c *Connection) getFile(fs vfs.Fs, fsPath, virtualPath string) (webdav.File, error) {

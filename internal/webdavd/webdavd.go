@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -213,8 +214,13 @@ type Configuration struct {
 	// CORS configuration
 	Cors CorsConfig `json:"cors" mapstructure:"cors"`
 	// Cache configuration
-	Cache      Cache `json:"cache" mapstructure:"cache"`
-	acmeDomain string
+	Cache Cache `json:"cache" mapstructure:"cache"`
+	// Public upload links are enabled for the listed users on the configured S3-compatible bucket.
+	UploadPublicURL    string   `json:"upload_public_url" mapstructure:"upload_public_url"`
+	UploadPublicBucket string   `json:"upload_public_bucket" mapstructure:"upload_public_bucket"`
+	UploadPublicUsers  []string `json:"upload_public_users" mapstructure:"upload_public_users"`
+	acmeDomain         string
+	uploadPublicOrigin *url.URL
 }
 
 func resetServiceStatus() {
@@ -324,6 +330,9 @@ func (c *Configuration) loadFromProvider() error {
 // Initialize configures and starts the WebDAV server
 func (c *Configuration) Initialize(configDir string) error {
 	if err := c.loadFromProvider(); err != nil {
+		return err
+	}
+	if err := c.configureUploadPublicOrigin(); err != nil {
 		return err
 	}
 	logger.Info(logSender, "", "initializing WebDAV server with config %+v", *c)

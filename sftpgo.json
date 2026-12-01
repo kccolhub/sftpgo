@@ -153,6 +153,9 @@
     "ca_revocation_lists": []
   },
   "webdavd": {
+    "upload_public_url": "",
+    "upload_public_bucket": "",
+    "upload_public_users": [],
     "bindings": [
       {
         "port": 0,

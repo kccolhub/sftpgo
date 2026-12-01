@@ -264,6 +264,16 @@ func (s *webDavServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		LockSystem: lockSystem,
 		Logger:     writeLog,
 	}
+	if r.Method == http.MethodPut && s.config.uploadPublicOrigin != nil &&
+		slices.Contains(s.config.UploadPublicUsers, user.Username) {
+		response := &publicUploadResponse{
+			ResponseWriter: w,
+			origin:         s.config.uploadPublicOrigin,
+			bucket:         s.config.UploadPublicBucket,
+		}
+		connection.publicUploadResponse = response
+		w = response
+	}
 	handler.ServeHTTP(w, r.WithContext(ctx))
 }
 
