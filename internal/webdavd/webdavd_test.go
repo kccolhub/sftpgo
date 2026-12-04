@@ -43,6 +43,7 @@ import (
 	"github.com/sftpgo/sdk"
 	sdkkms "github.com/sftpgo/sdk/kms"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/studio-b12/gowebdav"
 	"golang.org/x/crypto/ssh"
 
@@ -969,6 +970,54 @@ func TestMtimeHeader(t *testing.T) {
 	assert.NoError(t, err)
 	err = os.RemoveAll(user.GetHomeDir())
 	assert.NoError(t, err)
+}
+
+func TestHTTPUpload(t *testing.T) {
+	user := getTestUser()
+	user.Username = "http_upload_test"
+	user.HomeDir = t.TempDir()
+	user.Permissions = map[string][]string{
+		"/":        {dataprovider.PermListItems},
+		"/allowed": {dataprovider.PermListItems, dataprovider.PermUpload, dataprovider.PermOverwrite},
+	}
+	for _, dir := range []string{"allowed", "other"} {
+		require.NoError(t, os.Mkdir(filepath.Join(user.HomeDir, dir), 0o750))
+	}
+	createdUser, _, err := httpdtest.AddUser(user, http.StatusCreated)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := httpdtest.RemoveUser(createdUser, http.StatusOK)
+		assert.NoError(t, err)
+	})
+
+	const filename = "/upload/allowed/api%20spec.json"
+	request := func(method, path, password, content string, wantStatus int) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, "http://127.0.0.1:8078"+path, strings.NewReader(content))
+		require.NoError(t, err)
+		if password != "" {
+			req.SetBasicAuth(user.Username, password)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.Equal(t, wantStatus, resp.StatusCode, "%s %s: %s", method, path, body)
+	}
+
+	request(http.MethodPut, filename, "", "anonymous", http.StatusUnauthorized)
+	request(http.MethodPut, filename, "wrong-password", "wrong password", http.StatusUnauthorized)
+	request(http.MethodPut, "/upload/other/file.json", defaultPassword, "forbidden", http.StatusForbidden)
+	request(http.MethodPut, "/upload/allowed/%2E%2E/other/file.json", defaultPassword, "traversal", http.StatusBadRequest)
+	request(http.MethodPut, filename, defaultPassword, "first", http.StatusCreated)
+	request(http.MethodPut, filename, defaultPassword, "updated", http.StatusCreated)
+	request(http.MethodGet, filename, defaultPassword, "", http.StatusMethodNotAllowed)
+	request(http.MethodDelete, filename, defaultPassword, "", http.StatusMethodNotAllowed)
+
+	content, err := os.ReadFile(filepath.Join(user.HomeDir, "allowed", "api spec.json"))
+	require.NoError(t, err)
+	assert.Equal(t, "updated", string(content))
 }
 
 func TestUploadETag(t *testing.T) {
