@@ -46,6 +46,9 @@ import (
 	"github.com/drakkan/sftpgo/v2/internal/version"
 )
 
+// HTTPUploadPrefix routes file uploads from the main HTTP listener to WebDAV.
+const HTTPUploadPrefix = "/upload"
+
 type webDavServer struct {
 	config  *Configuration
 	binding Binding
@@ -157,6 +160,27 @@ func (s *webDavServer) checkRequestMethod(ctx context.Context, r *http.Request, 
 		}
 	}
 	return false
+}
+
+// ServeHTTPUpload handles PUT requests with the account's WebDAV permissions.
+func ServeHTTPUpload(w http.ResponseWriter, r *http.Request) {
+	server := httpUploadServer.Load()
+	if server == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodPut {
+		w.Header().Set("Allow", http.MethodPut)
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		return
+	}
+	requestPath := r.URL.Path
+	if !strings.HasPrefix(requestPath, HTTPUploadPrefix+"/") || path.Clean(requestPath) != requestPath ||
+		strings.ContainsAny(requestPath, "\\\x00") {
+		http.Error(w, "invalid upload path", http.StatusBadRequest)
+		return
+	}
+	server.ServeHTTP(w, r)
 }
 
 // ServeHTTP implements the http.Handler interface

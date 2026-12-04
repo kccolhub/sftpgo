@@ -47,10 +47,11 @@ const (
 )
 
 var (
-	certMgr         atomic.Pointer[common.CertManager]
-	serviceStatus   ServiceStatus
-	serviceStatusMu sync.RWMutex
-	timeFormats     = []string{
+	certMgr          atomic.Pointer[common.CertManager]
+	httpUploadServer atomic.Pointer[webDavServer]
+	serviceStatus    ServiceStatus
+	serviceStatusMu  sync.RWMutex
+	timeFormats      = []string{
 		http.TimeFormat,
 		"Mon, _2 Jan 2006 15:04:05 GMT",
 		time.RFC850,
@@ -378,6 +379,7 @@ func (c *Configuration) Initialize(configDir string) error {
 	resetServiceStatus()
 
 	exitChannel := make(chan error, 1)
+	var uploadServer *webDavServer
 
 	for _, binding := range c.Bindings {
 		if !binding.IsValid() {
@@ -385,6 +387,14 @@ func (c *Configuration) Initialize(configDir string) error {
 		}
 		if err := binding.parseAllowedProxy(); err != nil {
 			return err
+		}
+		// Use a password-based binding so the HTTP route cannot bypass a binding's TLS requirements.
+		if uploadServer == nil && !binding.EnableHTTPS && binding.ClientAuthType == 0 {
+			uploadBinding := binding
+			uploadBinding.Prefix = HTTPUploadPrefix
+			// The HTTP listener already resolves the client address using its trusted proxies.
+			uploadBinding.allowHeadersFrom = nil
+			uploadServer = &webDavServer{config: c, binding: uploadBinding}
 		}
 
 		go func(binding Binding) {
@@ -394,6 +404,10 @@ func (c *Configuration) Initialize(configDir string) error {
 			}
 			exitChannel <- server.listenAndServe(compressor)
 		}(binding)
+	}
+	if uploadServer != nil {
+		httpUploadServer.Store(uploadServer)
+		defer httpUploadServer.CompareAndSwap(uploadServer, nil)
 	}
 
 	setServiceStatusActive()

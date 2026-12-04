@@ -49,6 +49,7 @@ import (
 	"github.com/drakkan/sftpgo/v2/internal/smtp"
 	"github.com/drakkan/sftpgo/v2/internal/util"
 	"github.com/drakkan/sftpgo/v2/internal/version"
+	"github.com/drakkan/sftpgo/v2/internal/webdavd"
 )
 
 const (
@@ -1238,6 +1239,10 @@ func (s *httpdServer) mustStripSlash(r *http.Request) bool {
 
 func (s *httpdServer) mustCheckPath(r *http.Request) bool {
 	urlPath := getURLPath(r)
+	if r.Method == http.MethodPut && strings.HasPrefix(urlPath, webdavd.HTTPUploadPrefix+"/") {
+		// The WebDAV handler applies its own connection checks and rate limits.
+		return false
+	}
 	return !strings.HasPrefix(urlPath, webStaticFilesPath) && !strings.HasPrefix(urlPath, acmeChallengeURI)
 }
 
@@ -1309,6 +1314,7 @@ func (s *httpdServer) initializeRouter() error {
 	s.router.Get(healthzPath, func(w http.ResponseWriter, r *http.Request) {
 		render.PlainText(w, r, "ok")
 	})
+	s.router.Put(webdavd.HTTPUploadPrefix+"/*", webdavd.ServeHTTPUpload)
 
 	if hasHTTPSRedirect {
 		if p := acme.GetHTTP01WebRoot(); p != "" {
